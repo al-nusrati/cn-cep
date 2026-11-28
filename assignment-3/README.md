@@ -6,8 +6,9 @@ Group members:
 - Faryal Malik (578207)
 
 ## Contents
-- `Assignment3_CN.pdf`: Part A (5 functions: overview, comparison, ranking, improvements) and Part B (protocol design)
+- `Assignment3_CN.pdf` / `Assignment3_CN.docx`: Part A (5 functions: overview, comparison, ranking, improvements) and Part B (protocol messages and two message sequences)
 - `Members_and_Repo.pdf`: group members and repository link
+- `calc.py`: script that produces every number in the calculations (run: `python calc.py`)
 - `diagrams/`: Part B message sequence diagrams
 
 ## Link to the semester project (CEP)
