@@ -9,6 +9,7 @@ add_library(p2pcore
     src/common/crc32.cpp
     src/protocol/packet.cpp
     src/net/udp.cpp
+    src/net/reliable.cpp
 )
 target_include_directories(p2pcore PUBLIC src)
 if(WIN32)
@@ -29,3 +30,6 @@ target_link_libraries(test_packet p2pcore)
 
 add_executable(test_udp tests/test_udp.cpp)
 target_link_libraries(test_udp p2pcore)
+
+add_executable(test_reliable tests/test_reliable.cpp)
+target_link_libraries(test_reliable p2pcore)
