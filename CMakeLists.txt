@@ -1,7 +1,14 @@
 cmake_minimum_required(VERSION 3.20)
-project(p2p_udp LANGUAGES CXX)
+project(cn_cep LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+add_library(p2pcore src/common/bytes.cpp)
+target_include_directories(p2pcore PUBLIC src)
 
 add_executable(peer src/main.cpp)
+target_link_libraries(peer p2pcore)
+
+add_executable(test_bytes tests/test_bytes.cpp)
+target_link_libraries(test_bytes p2pcore)
