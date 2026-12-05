@@ -10,6 +10,7 @@ add_library(p2pcore
     src/protocol/packet.cpp
     src/net/udp.cpp
     src/net/reliable.cpp
+    src/core/membership.cpp
 )
 target_include_directories(p2pcore PUBLIC src)
 if(WIN32)
@@ -33,3 +34,6 @@ target_link_libraries(test_udp p2pcore)
 
 add_executable(test_reliable tests/test_reliable.cpp)
 target_link_libraries(test_reliable p2pcore)
+
+add_executable(test_membership tests/test_membership.cpp)
+target_link_libraries(test_membership p2pcore)
