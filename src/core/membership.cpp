@@ -81,6 +81,7 @@ void Membership::remove(uint32_t id, const string& reason, bool tell_others, uin
         return;
     Member gone = it->second;
     list.erase(it);
+    rel.forget(gone.addr);   // stop resending to a peer that is gone
     on_left(gone, reason);
 
     if (tell_others) {

@@ -11,8 +11,12 @@ add_library(p2pcore
     src/net/udp.cpp
     src/net/reliable.cpp
     src/core/membership.cpp
+    src/core/engine.cpp
+    src/app/json.cpp
 )
 target_include_directories(p2pcore PUBLIC src)
+find_package(Threads REQUIRED)
+target_link_libraries(p2pcore PUBLIC Threads::Threads)
 if(WIN32)
     target_link_libraries(p2pcore PUBLIC ws2_32)
 endif()
@@ -37,3 +41,6 @@ target_link_libraries(test_reliable p2pcore)
 
 add_executable(test_membership tests/test_membership.cpp)
 target_link_libraries(test_membership p2pcore)
+
+add_executable(test_json tests/test_json.cpp)
+target_link_libraries(test_json p2pcore)

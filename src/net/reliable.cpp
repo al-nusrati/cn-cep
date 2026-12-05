@@ -84,3 +84,12 @@ vector<Pending> Reliable::tick(uint64_t now) {
     }
     return gave_up;
 }
+
+void Reliable::forget(const Address& to) {
+    for (size_t i = 0; i < pending.size();) {
+        if (pending[i].to.ip == to.ip && pending[i].to.port == to.port)
+            pending.erase(pending.begin() + i);
+        else
+            i++;
+    }
+}

@@ -43,6 +43,9 @@ public:
     // call often: resends what timed out, returns the packets we gave up on
     vector<Pending> tick(uint64_t now);
 
+    // drop everything still waiting for this address (the peer is gone)
+    void forget(const Address& to);
+
     size_t waiting() const { return pending.size(); }
 
 private:
