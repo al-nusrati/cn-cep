@@ -7,6 +7,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 add_library(p2pcore
     src/common/bytes.cpp
     src/common/crc32.cpp
+    src/protocol/packet.cpp
 )
 target_include_directories(p2pcore PUBLIC src)
 
@@ -18,3 +19,6 @@ target_link_libraries(test_bytes p2pcore)
 
 add_executable(test_crc32 tests/test_crc32.cpp)
 target_link_libraries(test_crc32 p2pcore)
+
+add_executable(test_packet tests/test_packet.cpp)
+target_link_libraries(test_packet p2pcore)
