@@ -8,8 +8,12 @@ add_library(p2pcore
     src/common/bytes.cpp
     src/common/crc32.cpp
     src/protocol/packet.cpp
+    src/net/udp.cpp
 )
 target_include_directories(p2pcore PUBLIC src)
+if(WIN32)
+    target_link_libraries(p2pcore PUBLIC ws2_32)
+endif()
 
 add_executable(peer src/main.cpp)
 target_link_libraries(peer p2pcore)
@@ -22,3 +26,6 @@ target_link_libraries(test_crc32 p2pcore)
 
 add_executable(test_packet tests/test_packet.cpp)
 target_link_libraries(test_packet p2pcore)
+
+add_executable(test_udp tests/test_udp.cpp)
+target_link_libraries(test_udp p2pcore)
