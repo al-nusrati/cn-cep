@@ -1,23 +1,36 @@
 package cep.app;
 
 import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.GridPane;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
 public class MainApp extends Application {
+
+    // what the user typed in the start dialog
+    record Settings(String name, int port, String join, boolean fake) {}
 
     private final ChatView chat = new ChatView();
     private final FilesView files = new FilesView();
@@ -40,9 +53,20 @@ public class MainApp extends Application {
         files.setOnShare(() -> shareFile(stage));
         files.setOnDownload((fileId, name) -> download(stage, fileId, name));
 
-        engine = new EngineBridge(fakeEngineCommand(), this::handle);
+        Settings settings = askSettings();
+        if (settings == null) {   // Cancel
+            Platform.exit();
+            return;
+        }
+        try {
+            engine = new EngineBridge(engineCommand(settings), this::handle);
+        } catch (Exception e) {
+            new Alert(Alert.AlertType.ERROR, e.getMessage()).showAndWait();
+            Platform.exit();
+            return;
+        }
 
-        stage.setTitle("P2P Chat");
+        stage.setTitle("P2P Chat - " + settings.name());
         stage.setScene(new Scene(root, 900, 600));
         stage.show();
     }
@@ -51,6 +75,80 @@ public class MainApp extends Application {
     public void stop() {
         if (engine != null)
             engine.stop();
+    }
+
+    // ---- start: who are we, and which engine do we run ----
+
+    private Settings askSettings() {
+        TextField name = new TextField(System.getProperty("user.name"));
+        TextField port = new TextField("5001");
+        TextField join = new TextField();
+        join.setPromptText("e.g. 127.0.0.1:5001 (empty for the first peer)");
+        CheckBox fake = new CheckBox("Use the fake engine (testing without peer.exe)");
+
+        GridPane grid = new GridPane();
+        grid.setHgap(8);
+        grid.setVgap(8);
+        grid.addRow(0, new Label("Your name"), name);
+        grid.addRow(1, new Label("Your port"), port);
+        grid.addRow(2, new Label("Join through"), join);
+        grid.add(fake, 1, 3);
+        join.setPrefColumnCount(26);
+
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("P2P Chat");
+        dialog.setHeaderText("Join the group");
+        dialog.getDialogPane().setContent(grid);
+        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+
+        while (true) {
+            Optional<ButtonType> answer = dialog.showAndWait();
+            if (answer.isEmpty() || answer.get() != ButtonType.OK)
+                return null;
+
+            int p;
+            try {
+                p = Integer.parseInt(port.getText().trim());
+            } catch (NumberFormatException e) {
+                p = -1;
+            }
+            String n = name.getText().trim();
+            if (n.isEmpty() || p < 1 || p > 65535) {
+                new Alert(Alert.AlertType.WARNING, "Type a name and a port from 1 to 65535.").showAndWait();
+                continue;
+            }
+            return new Settings(n, p, join.getText().trim(), fake.isSelected());
+        }
+    }
+
+    // peer.exe --name <name> --port <port> [--join <ip:port>]
+    private List<String> engineCommand(Settings s) throws Exception {
+        if (s.fake())
+            return fakeEngineCommand();
+
+        List<String> cmd = new ArrayList<>();
+        cmd.add(findEngine().toString());
+        cmd.add("--name");
+        cmd.add(s.name());
+        cmd.add("--port");
+        cmd.add(String.valueOf(s.port()));
+        if (!s.join().isEmpty()) {
+            cmd.add("--join");
+            cmd.add(s.join());
+        }
+        return cmd;
+    }
+
+    // the app runs from cn-cep/app, the engine is built into cn-cep/build
+    private Path findEngine() throws Exception {
+        Path here = Path.of("").toAbsolutePath();
+        for (String name : List.of("peer.exe", "peer")) {
+            Path p = here.resolve("..").resolve("build").resolve(name).normalize();
+            if (Files.exists(p))
+                return p;
+        }
+        throw new Exception("Engine not found in " + here.resolve("..").resolve("build").normalize()
+                + ". Build it first: cmake --build build");
     }
 
     // java -cp <our classes> cep.app.FakeEngine
@@ -84,7 +182,13 @@ public class MainApp extends Application {
             case "source_failed" -> files.setStatus(text(e, "file_id"),
                     chat.nameOf(text(e, "peer")) + " stopped, switching to another copy");
             case "download_done" -> files.setDone(text(e, "file_id"), flag(e, "verified"));
-            case "error" -> status.setText("engine: " + text(e, "text"));
+            case "error" -> {
+                // keep the first error visible when the engine then stops
+                if (text(e, "text").equals("engine stopped") && status.getText().startsWith("engine: "))
+                    status.setText(status.getText() + "  |  engine stopped");
+                else
+                    status.setText("engine: " + text(e, "text"));
+            }
             default -> System.err.println("unknown event: " + e);
         }
     }
