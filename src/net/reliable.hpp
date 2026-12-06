@@ -49,6 +49,9 @@ public:
 
     size_t waiting() const { return pending.size(); }
 
+    // how many packets of one channel still wait for an ACK
+    size_t waiting_on(uint8_t channel) const;
+
     // optional: told when one of our packets is ACKed, or lost for good
     // (gave up after MAX_TRIES, or dropped by forget())
     function<void(const Pending&)> on_acked = [](const Pending&) {};

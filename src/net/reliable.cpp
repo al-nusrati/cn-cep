@@ -100,3 +100,11 @@ void Reliable::forget(const Address& to) {
         }
     }
 }
+
+size_t Reliable::waiting_on(uint8_t channel) const {
+    size_t n = 0;
+    for (const Pending& p : pending)
+        if (p.channel == channel)
+            n++;
+    return n;
+}

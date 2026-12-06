@@ -2,6 +2,9 @@
 #include <iostream>
 #include <random>
 #include <thread>
+#include "storage/chunker.hpp"
+#include "storage/hash.hpp"
+#include "storage/placement.hpp"
 
 static uint32_t random_id() {
     random_device rd;
@@ -15,6 +18,13 @@ Engine::Engine(const string& name, uint16_t port)
     };
     mem.on_left = [this](const Member& m, const string& why) {
         emit(Event("peer_left").str("id", hex8(m.id)).str("reason", why));
+        // stop sending file pieces to it, and forget its half-sent blobs
+        deque<OutPiece> keep;
+        for (OutPiece& o : file_queue)
+            if (o.peer != m.id)
+                keep.push_back(o);
+        file_queue.swap(keep);
+        assembler.drop_sender(m.id);
     };
     rel.on_acked = [this](const Pending& p) { chat_packet_done(p, true); };
     rel.on_lost = [this](const Pending& p) { chat_packet_done(p, false); };
@@ -60,7 +70,9 @@ void Engine::handle_command(const string& line) {
         send_chat(c["id"], false, "", c["text"]);
     else if (cmd == "send_dm")
         send_chat(c["id"], true, c["to"], c["text"]);
-    else if (cmd == "share_file" || cmd == "download")
+    else if (cmd == "share_file")
+        share_file(c["path"]);
+    else if (cmd == "download")
         emit(Event("error").str("text", cmd + " is not ready yet"));
     else
         emit(Event("error").str("text", "unknown command: " + cmd));
@@ -78,6 +90,93 @@ void Engine::handle_packet(const Header& h, const vector<uint8_t>& payload, cons
                      .str("text", text).num("time", (long long)time));
         else
             cerr << "bad chat packet from " << addr_text(from) << endl;
+    } else if (h.channel == CH_FILE && h.type == T_PIECE) {
+        Piece p;
+        uint8_t kind;
+        vector<uint8_t> data;
+        if (!read_piece(payload, p))
+            cerr << "bad file piece from " << addr_text(from) << endl;
+        else if (assembler.add(h.sender, p, kind, data))
+            handle_blob(kind, data, h.sender);
+    }
+}
+
+// ---- files ----
+
+void Engine::emit_file_added(const FileInfo& f) {
+    emit(Event("file_added").str("file_id", f.m.file_hash).str("name", f.m.name)
+             .num("size", (long long)f.m.size).str("owner", hex8(f.owner)));
+}
+
+// Share a file: cut it into chunks, give each chunk to 2 other peers
+// (rendezvous placement), keep every chunk ourselves, then tell everyone.
+void Engine::share_file(const string& path) {
+    FileInfo f;
+    vector<vector<uint8_t>> chunks;
+    try {
+        f.m = make_manifest(path);
+        chunks = split_file(path);
+    } catch (const exception& e) {
+        emit(Event("error").str("text", string("cannot share: ") + e.what()));
+        return;
+    }
+    f.owner = my_id;
+
+    vector<uint32_t> others;
+    for (auto& [id, m] : mem.members())
+        others.push_back(id);
+
+    for (size_t i = 0; i < chunks.size(); i++) {
+        const string& hash = f.m.chunk_hashes[i];
+        store[hash] = chunks[i];
+        vector<uint32_t> holders = pick_holders(hash, others, 2);
+        f.holders.push_back(holders);
+        for (uint32_t id : holders)
+            send_blob(mem.members().at(id), KIND_STORE, chunks[i]);
+    }
+
+    // the announcement goes after the chunks, so the copies are in place first
+    files[f.m.file_hash] = f;
+    vector<uint8_t> info = file_info_to_bytes(f);
+    for (auto& [id, m] : mem.members())
+        send_blob(m, KIND_FILE, info);
+
+    cerr << "sharing " << f.m.name << ": " << chunks.size() << " chunks, "
+         << file_queue.size() << " pieces queued" << endl;
+    emit_file_added(f);
+}
+
+void Engine::send_blob(const Member& to, uint8_t kind, const vector<uint8_t>& data) {
+    for (auto& piece : make_pieces(kind, next_blob, data))
+        file_queue.push_back({to.id, to.addr, piece});
+    next_blob++;
+}
+
+// keep at most FILE_WINDOW file pieces waiting for ACKs; send more as ACKs come back
+void Engine::pump_files() {
+    while (!file_queue.empty() && rel.waiting_on(CH_FILE) < FILE_WINDOW) {
+        OutPiece& o = file_queue.front();
+        rel.send(o.to, CH_FILE, T_PIECE, o.payload, now_ms());
+        file_queue.pop_front();
+    }
+}
+
+void Engine::handle_blob(uint8_t kind, const vector<uint8_t>& data, uint32_t sender) {
+    if (kind == KIND_STORE) {
+        string hash = sha256_hex(data);
+        store[hash] = data;
+        cerr << "keeping chunk " << hash.substr(0, 8) << " (" << data.size() << " bytes) for "
+             << hex8(sender) << ", " << store.size() << " chunks kept" << endl;
+    } else if (kind == KIND_FILE) {
+        try {
+            FileInfo f = file_info_from_bytes(data);
+            if (!files.count(f.m.file_hash)) {
+                files[f.m.file_hash] = f;
+                emit_file_added(f);
+            }
+        } catch (const exception&) {
+            cerr << "bad file announcement from " << hex8(sender) << endl;
+        }
     }
 }
 
@@ -176,13 +275,16 @@ void Engine::run() {
                 handle_packet(h, payload, from);
         }
 
-        // 3. timers: resends, dead peers, pings
+        // 3. file pieces that may go out now
+        pump_files();
+
+        // 4. timers: resends, dead peers, pings
         for (const Pending& p : rel.tick(now_ms()))
             mem.on_gave_up(p, now_ms());
         if (!quitting)
             mem.tick(now_ms());
 
-        // 4. leaving: stop once our LEFT messages are ACKed, or after 1 second
+        // 5. leaving: stop once our LEFT messages are ACKed, or after 1 second
         if (quitting && (rel.waiting() == 0 || now_ms() - quit_at > 1000))
             return;
     }

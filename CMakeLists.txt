@@ -12,6 +12,8 @@ add_library(p2pcore
     src/net/reliable.cpp
     src/core/membership.cpp
     src/core/chat.cpp
+    src/core/blob.cpp
+    src/core/files.cpp
     src/core/engine.cpp
     src/app/json.cpp
 )
@@ -48,6 +50,9 @@ target_link_libraries(test_json p2pcore)
 
 add_executable(test_chat tests/test_chat.cpp)
 target_link_libraries(test_chat p2pcore)
+
+add_executable(test_blob tests/test_blob.cpp)
+target_link_libraries(test_blob p2pcore)
 
 # ---- storage (Faryal) ----
 target_include_directories(p2pcore PUBLIC third_party)
