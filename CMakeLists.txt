@@ -44,3 +44,12 @@ target_link_libraries(test_membership p2pcore)
 
 add_executable(test_json tests/test_json.cpp)
 target_link_libraries(test_json p2pcore)
+
+# ---- storage (Faryal) ----
+target_include_directories(p2pcore PUBLIC third_party)
+target_sources(p2pcore PRIVATE
+    src/storage/chunker.cpp
+)
+
+add_executable(test_chunker tests/test_chunker.cpp)
+target_link_libraries(test_chunker p2pcore)
