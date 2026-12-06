@@ -11,6 +11,7 @@ add_library(p2pcore
     src/net/udp.cpp
     src/net/reliable.cpp
     src/core/membership.cpp
+    src/core/chat.cpp
     src/core/engine.cpp
     src/app/json.cpp
 )
@@ -44,3 +45,6 @@ target_link_libraries(test_membership p2pcore)
 
 add_executable(test_json tests/test_json.cpp)
 target_link_libraries(test_json p2pcore)
+
+add_executable(test_chat tests/test_chat.cpp)
+target_link_libraries(test_chat p2pcore)

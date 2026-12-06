@@ -16,6 +16,8 @@ Engine::Engine(const string& name, uint16_t port)
     mem.on_left = [this](const Member& m, const string& why) {
         emit(Event("peer_left").str("id", hex8(m.id)).str("reason", why));
     };
+    rel.on_acked = [this](const Pending& p) { chat_packet_done(p, true); };
+    rel.on_lost = [this](const Pending& p) { chat_packet_done(p, false); };
     cerr << name << " (" << hex8(my_id) << ") on port " << sock.port() << endl;
 }
 
@@ -54,15 +56,84 @@ void Engine::handle_command(const string& line) {
     string cmd = c["cmd"];
     if (cmd == "quit")
         start_quit();
-    else if (cmd == "send_group" || cmd == "send_dm" || cmd == "share_file" || cmd == "download")
+    else if (cmd == "send_group")
+        send_chat(c["id"], false, "", c["text"]);
+    else if (cmd == "send_dm")
+        send_chat(c["id"], true, c["to"], c["text"]);
+    else if (cmd == "share_file" || cmd == "download")
         emit(Event("error").str("text", cmd + " is not ready yet"));
     else
         emit(Event("error").str("text", "unknown command: " + cmd));
 }
 
 void Engine::handle_packet(const Header& h, const vector<uint8_t>& payload, const Address& from) {
-    if (h.channel == CH_CONTROL)
+    if (h.channel == CH_CONTROL) {
         mem.on_control(h, payload, from, now_ms());
+    } else if (h.channel == CH_CHAT && h.type == T_CHAT) {
+        bool dm;
+        uint64_t time;
+        string text;
+        if (read_chat(payload, dm, time, text))
+            emit(Event("message").str("from", hex8(h.sender)).flag("dm", dm)
+                     .str("text", text).num("time", (long long)time));
+        else
+            cerr << "bad chat packet from " << addr_text(from) << endl;
+    }
+}
+
+// group message: one reliable packet to every member; DM: one packet to one member
+void Engine::send_chat(const string& id, bool dm, const string& to, const string& text) {
+    if (id.empty() || outbox.count(id)) {
+        emit(Event("error").str("text", "every message needs a new id"));
+        return;
+    }
+    if (text.size() > MAX_TEXT) {
+        emit(Event("error").str("text", "message too long, max " + to_string(MAX_TEXT) + " bytes"));
+        return;
+    }
+
+    vector<Member> targets;
+    for (auto& [member_id, m] : mem.members())
+        if (!dm || hex8(member_id) == to)
+            targets.push_back(m);
+    if (dm && targets.empty()) {
+        emit(Event("error").str("text", "no peer with id " + to));
+        return;
+    }
+
+    vector<uint8_t> payload = chat_payload(dm, unix_time(), text);
+    for (const Member& m : targets)
+        chat_seqs[rel.send(m.addr, CH_CHAT, T_CHAT, payload, now_ms())] = id;
+    emit(Event("sent").str("id", id));
+
+    if (targets.empty())   // nobody else in the group yet
+        emit(Event("delivered").str("id", id));
+    else
+        outbox[id].waiting = targets.size();
+}
+
+// one chat packet was ACKed (ok) or lost for good (!ok)
+void Engine::chat_packet_done(const Pending& p, bool ok) {
+    if (p.channel != CH_CHAT)
+        return;
+    auto it = chat_seqs.find(p.seq);
+    if (it == chat_seqs.end())
+        return;
+    string id = it->second;
+    chat_seqs.erase(it);
+
+    OutMessage& msg = outbox[id];
+    msg.waiting--;
+    if (!ok)
+        msg.failed = true;
+    if (msg.waiting > 0)
+        return;
+
+    if (msg.failed)
+        emit(Event("error").str("text", "message " + id + " did not reach everyone"));
+    else
+        emit(Event("delivered").str("id", id));
+    outbox.erase(id);
 }
 
 void Engine::start_quit() {

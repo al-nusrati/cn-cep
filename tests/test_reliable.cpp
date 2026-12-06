@@ -20,7 +20,11 @@ bool next(UdpSocket& s) {
     return s.receive(buf, from, 500) && unpack(buf, h, payload);
 }
 
+int acked = 0, lost = 0;
+
 int main() {
+    a.on_acked = [](const Pending&) { acked++; };
+    a.on_lost = [](const Pending&) { lost++; };
     to_b = make_address("127.0.0.1", sb.port());
     to_a = make_address("127.0.0.1", sa.port());
     uint64_t t = 1000;
@@ -66,6 +70,19 @@ int main() {
         failed = a.tick(t + i * 250);
     assert(failed.size() == 1 && failed[0].to.port == gone.port());
     assert(a.waiting() == 0);
+
+    // 6. forget(): drops what is waiting for one address
+    a.send(to_gone, CH_CHAT, 0x02, {'1'}, t);
+    a.send(to_gone, CH_CHAT, 0x02, {'2'}, t);
+    a.send(to_b, CH_CHAT, 0x02, {'3'}, t);
+    a.forget(to_gone);
+    assert(a.waiting() == 1);
+    assert(next(sb) && b.on_packet(h, from));
+    assert(next(sa) && !a.on_packet(h, from));
+    assert(a.waiting() == 0);
+
+    // the callbacks saw it all: 5 ACKed (tests 1-4 and 6), 3 lost (test 5 and the 2 forgotten)
+    assert(acked == 5 && lost == 3);
 
     cout << "all reliable tests passed" << endl;
     return 0;

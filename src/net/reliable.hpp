@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <set>
 #include <tuple>
 #include <vector>
@@ -47,6 +48,11 @@ public:
     void forget(const Address& to);
 
     size_t waiting() const { return pending.size(); }
+
+    // optional: told when one of our packets is ACKed, or lost for good
+    // (gave up after MAX_TRIES, or dropped by forget())
+    function<void(const Pending&)> on_acked = [](const Pending&) {};
+    function<void(const Pending&)> on_lost = [](const Pending&) {};
 
 private:
     UdpSocket& sock;

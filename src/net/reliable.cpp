@@ -38,7 +38,9 @@ bool Reliable::on_packet(const Header& h, const Address& from) {
     if (h.type == T_ACK) {
         for (size_t i = 0; i < pending.size(); i++) {
             if (pending[i].channel == h.channel && pending[i].seq == h.ack) {
+                Pending done = pending[i];
                 pending.erase(pending.begin() + i);
+                on_acked(done);
                 break;
             }
         }
@@ -72,8 +74,10 @@ vector<Pending> Reliable::tick(uint64_t now) {
             continue;
         }
         if (p.tries >= MAX_TRIES) {
-            gave_up.push_back(p);
+            Pending lost = p;
             pending.erase(pending.begin() + i);
+            gave_up.push_back(lost);
+            on_lost(lost);
             continue;
         }
         p.tries++;
@@ -87,9 +91,12 @@ vector<Pending> Reliable::tick(uint64_t now) {
 
 void Reliable::forget(const Address& to) {
     for (size_t i = 0; i < pending.size();) {
-        if (pending[i].to.ip == to.ip && pending[i].to.port == to.port)
+        if (pending[i].to.ip == to.ip && pending[i].to.port == to.port) {
+            Pending lost = pending[i];
             pending.erase(pending.begin() + i);
-        else
+            on_lost(lost);
+        } else {
             i++;
+        }
     }
 }

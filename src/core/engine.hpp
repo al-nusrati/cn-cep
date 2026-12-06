@@ -1,8 +1,10 @@
 #pragma once
 #include <deque>
+#include <map>
 #include <mutex>
 #include <string>
 #include "app/json.hpp"
+#include "core/chat.hpp"
 #include "core/membership.hpp"
 #include "net/reliable.hpp"
 #include "net/udp.hpp"
@@ -34,9 +36,19 @@ private:
     deque<string> input;
     bool input_closed = false;
 
+    // our chat messages still waiting for ACKs, so we can report "delivered"
+    struct OutMessage {
+        int waiting = 0;      // receivers that have not ACKed yet
+        bool failed = false;  // some receiver never ACKed
+    };
+    map<string, OutMessage> outbox;    // app's message id -> message
+    map<uint32_t, string> chat_seqs;   // our seq on CH_CHAT -> app's message id
+
     void read_stdin();
     void handle_command(const string& line);
     void handle_packet(const Header& h, const vector<uint8_t>& payload, const Address& from);
+    void send_chat(const string& id, bool dm, const string& to, const string& text);
+    void chat_packet_done(const Pending& p, bool ok);
     void start_quit();
     void emit(const Event& e);
 };
