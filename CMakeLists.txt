@@ -51,6 +51,7 @@ target_sources(p2pcore PRIVATE
     src/storage/chunker.cpp
     src/storage/hash.cpp
     src/storage/placement.cpp
+    src/storage/manifest.cpp
 )
 
 add_executable(test_chunker tests/test_chunker.cpp)
@@ -61,3 +62,6 @@ target_link_libraries(test_hash p2pcore)
 
 add_executable(test_placement tests/test_placement.cpp)
 target_link_libraries(test_placement p2pcore)
+
+add_executable(test_manifest tests/test_manifest.cpp)
+target_link_libraries(test_manifest p2pcore)
