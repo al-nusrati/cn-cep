@@ -1,6 +1,6 @@
 build/
 .vs/
-.vscode/big.bin
-downloaded.bin
+.vscode/
 big.bin
+downloaded.bin
 manifest_test.bin
