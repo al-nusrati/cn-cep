@@ -65,3 +65,6 @@ target_link_libraries(test_placement p2pcore)
 
 add_executable(test_manifest tests/test_manifest.cpp)
 target_link_libraries(test_manifest p2pcore)
+
+add_executable(test_placement_1000 tests/test_placement_1000.cpp)
+target_link_libraries(test_placement_1000 p2pcore)
