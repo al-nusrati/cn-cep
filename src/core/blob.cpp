@@ -1,19 +1,23 @@
 #include "core/blob.hpp"
 #include "common/bytes.hpp"
 
+vector<uint8_t> make_piece(uint8_t kind, uint32_t blob, const vector<uint8_t>& data, size_t offset) {
+    size_t n = min(PIECE_DATA, data.size() - offset);
+    ByteWriter w;
+    w.put_u8(kind);
+    w.put_u32(blob);
+    w.put_u32(data.size());
+    w.put_u32(offset);
+    w.buf.insert(w.buf.end(), data.begin() + offset, data.begin() + offset + n);
+    return w.buf;
+}
+
 vector<vector<uint8_t>> make_pieces(uint8_t kind, uint32_t blob, const vector<uint8_t>& data) {
     vector<vector<uint8_t>> out;
     size_t offset = 0;
     do {
-        size_t n = min(PIECE_DATA, data.size() - offset);
-        ByteWriter w;
-        w.put_u8(kind);
-        w.put_u32(blob);
-        w.put_u32(data.size());
-        w.put_u32(offset);
-        w.buf.insert(w.buf.end(), data.begin() + offset, data.begin() + offset + n);
-        out.push_back(w.buf);
-        offset += n;
+        out.push_back(make_piece(kind, blob, data, offset));
+        offset += PIECE_DATA;
     } while (offset < data.size());   // an empty blob is still one piece
     return out;
 }

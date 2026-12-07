@@ -10,7 +10,7 @@ using namespace std;
 
 const uint8_t T_ACK = 0x01;     // packet type: "I got your seq"
 const int RTO_MS = 200;         // resend if no ACK within this time
-const int MAX_TRIES = 5;        // after this many sends, give up
+const int MAX_TRIES = 10;       // after this many sends (about 2 s), give up
 
 uint64_t now_ms();
 

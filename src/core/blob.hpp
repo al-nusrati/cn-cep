@@ -16,6 +16,11 @@ const uint32_t MAX_BLOB = 16 * 1024 * 1024;
 // what a blob is for
 const uint8_t KIND_STORE = 1;   // "please keep this chunk"
 const uint8_t KIND_FILE = 2;    // "a new file is shared" (manifest + who keeps each chunk)
+const uint8_t KIND_CHUNK = 3;   // "here is the chunk you asked for"
+
+// single-packet requests on CH_FILE (payload: the 64-character chunk hash)
+const uint8_t T_GET = 0x31;       // "send me this chunk"
+const uint8_t T_MISSING = 0x32;   // "I do not have it (yet)"
 
 struct Piece {
     uint8_t kind = 0;
@@ -25,6 +30,8 @@ struct Piece {
     vector<uint8_t> data;
 };
 
+// the piece that starts at this offset (offset is a multiple of PIECE_DATA)
+vector<uint8_t> make_piece(uint8_t kind, uint32_t blob, const vector<uint8_t>& data, size_t offset);
 vector<vector<uint8_t>> make_pieces(uint8_t kind, uint32_t blob, const vector<uint8_t>& data);
 bool read_piece(const vector<uint8_t>& payload, Piece& p);
 

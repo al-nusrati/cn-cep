@@ -52,14 +52,35 @@ private:
     Assembler assembler;                  // half-received blobs
     uint32_t next_blob = 1;
 
-    // file pieces waiting to be sent; at most FILE_WINDOW are on the network at once
-    struct OutPiece {
+    // blobs waiting to be sent. A chunk is not copied into the queue: we keep only its
+    // hash and cut the next piece from the store when it is its turn.
+    struct OutBlob {
         uint32_t peer;
         Address to;
-        vector<uint8_t> payload;
+        uint8_t kind;
+        uint32_t blob;
+        string chunk_hash;       // a chunk from the store, or ...
+        vector<uint8_t> data;    // ... small data carried here (a file announcement)
+        size_t offset = 0;       // next piece to send
     };
-    deque<OutPiece> file_queue;
-    static const size_t FILE_WINDOW = 64;
+    deque<OutBlob> file_queue;
+    static const size_t FILE_WINDOW = 64;                    // file pieces on the network at once
+    static const uint64_t MAX_SHARE = 200ull * 1024 * 1024;  // chunks live in memory, so files are capped
+
+    // downloads in progress
+    struct Download {
+        string save_to;
+        FileInfo info;
+        vector<vector<uint8_t>> data;                 // the chunks we have so far
+        vector<bool> have;
+        size_t done = 0;
+        vector<vector<uint32_t>> sources;             // per chunk: its holders, then the owner
+        vector<size_t> next;                          // per chunk: which source to ask next
+        map<size_t, pair<uint32_t, uint64_t>> asking; // chunk -> (peer asked, when)
+    };
+    map<string, Download> downloads;                  // file id -> download
+    static const size_t ASK_AT_ONCE = 4;              // chunks asked for at the same time
+    static const uint64_t CHUNK_TIMEOUT_MS = 15000;   // backstop if a source goes quiet
 
     void read_stdin();
     void handle_command(const string& line);
@@ -68,9 +89,15 @@ private:
     void chat_packet_done(const Pending& p, bool ok);
     void share_file(const string& path);
     void send_blob(const Member& to, uint8_t kind, const vector<uint8_t>& data);
+    void send_chunk(const Member& to, uint8_t kind, const string& hash);
     void pump_files();
     void handle_blob(uint8_t kind, const vector<uint8_t>& data, uint32_t sender);
     void emit_file_added(const FileInfo& f);
+    void start_download(const string& file_id, const string& save_to);
+    void tick_downloads();
+    void got_chunk(const vector<uint8_t>& data, uint32_t sender);
+    void source_failed(Download& d, const string& file_id, size_t chunk, uint32_t peer, bool report);
+    void finish_download(const string& file_id);
     void start_quit();
     void emit(const Event& e);
 };

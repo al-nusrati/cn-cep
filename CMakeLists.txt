@@ -4,6 +4,11 @@ project(cn_cep LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# optimise (SHA-256 of a 10 MB file: 1.5 s without, 0.15 s with), but keep assert() on for the tests
+if(NOT CMAKE_BUILD_TYPE)
+    add_compile_options(-O2)
+endif()
+
 add_library(p2pcore
     src/common/bytes.cpp
     src/common/crc32.cpp
