@@ -1,5 +1,7 @@
 package cep.app;
 
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.BiConsumer;
@@ -17,33 +19,43 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-// Left: the group chat and one DM per member.
+// Left: the group chat and one DM per member, with unread counts.
 // Right: the messages of the chat that is open, and a box to type in.
 public class ChatView extends BorderPane {
 
     public static final String GROUP = "group";
+    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 
     // a chat is named by a key: "group", or the peer id for a DM
     private final ObservableList<String> chats = FXCollections.observableArrayList(GROUP);
     private final Map<String, ObservableList<Message>> messages = new HashMap<>();
     private final Map<String, String> names = new HashMap<>();
+    private final Map<String, Integer> unread = new HashMap<>();
 
     private final ListView<String> chatList = new ListView<>(chats);
     private final ListView<Message> messageList = new ListView<>();
     private final Label title = new Label();
     private final TextField input = new TextField();
+    private final Button send = new Button("Send");
 
     private BiConsumer<String, String> onSend = (chat, text) -> {};
 
     public ChatView() {
         messages.put(GROUP, FXCollections.observableArrayList());
 
-        // show names instead of keys in the left list
+        // show names (and unread counts) instead of keys in the left list
         chatList.setCellFactory(list -> new ListCell<>() {
             @Override
             protected void updateItem(String key, boolean empty) {
                 super.updateItem(key, empty);
-                setText(empty || key == null ? null : chatName(key));
+                if (empty || key == null) {
+                    setText(null);
+                    setStyle("");
+                    return;
+                }
+                int n = unread.getOrDefault(key, 0);
+                setText(n == 0 ? chatName(key) : chatName(key) + "  (" + n + ")");
+                setStyle(n == 0 ? "" : "-fx-font-weight: bold;");
             }
         });
         chatList.getSelectionModel().selectedItemProperty().addListener((obs, old, key) -> open(key));
@@ -56,7 +68,6 @@ public class ChatView extends BorderPane {
 
         title.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
 
-        Button send = new Button("Send");
         send.setDefaultButton(true);
         send.setOnAction(e -> send());
         input.setPromptText("Type a message");
@@ -69,11 +80,24 @@ public class ChatView extends BorderPane {
 
         setLeft(left);
         setCenter(right);
+        setReady(false);
         chatList.getSelectionModel().select(GROUP);
     }
 
     public void setOnSend(BiConsumer<String, String> handler) {
         onSend = handler;
+    }
+
+    // typing is off until the engine says "ready"
+    public void setReady(boolean ready) {
+        input.setDisable(!ready);
+        send.setDisable(!ready);
+        if (ready)
+            input.requestFocus();
+    }
+
+    public static String timeNow() {
+        return LocalTime.now().format(HH_MM);
     }
 
     public void setName(String id, String name) {
@@ -90,24 +114,30 @@ public class ChatView extends BorderPane {
         messages.putIfAbsent(id, FXCollections.observableArrayList());
         if (!chats.contains(id))
             chats.add(id);
-        addMessage(GROUP, new Message("", "", name + " joined"));
+        addMessage(GROUP, new Message("", "", name + " joined", timeNow()));
     }
 
-    public void removePeer(String id) {
+    public void removePeer(String id, String reason) {
         if (id.equals(chatList.getSelectionModel().getSelectedItem()))
             chatList.getSelectionModel().select(GROUP);
         chats.remove(id);
-        addMessage(GROUP, new Message("", "", nameOf(id) + " left"));
+        unread.remove(id);
+        addMessage(GROUP, new Message("", "", nameOf(id) + " left (" + reason + ")", timeNow()));
     }
 
     public void addMessage(String chat, Message m) {
         ObservableList<Message> list = messages.computeIfAbsent(chat, k -> FXCollections.observableArrayList());
         list.add(m);
-        if (list == messageList.getItems())
+        if (list == messageList.getItems()) {
             messageList.scrollTo(list.size() - 1);
+        } else if (!m.from.isEmpty()) {
+            // a real message in a chat that is not open: count it as unread
+            unread.merge(chat, 1, Integer::sum);
+            chatList.refresh();
+        }
     }
 
-    // mark one of our messages as "sent" or "delivered"
+    // mark one of our messages as "sent", "delivered" or "failed"
     public void setStatus(String messageId, String status) {
         for (ObservableList<Message> list : messages.values())
             for (Message m : list)
@@ -127,6 +157,8 @@ public class ChatView extends BorderPane {
         messageList.setItems(messages.get(key));
         if (!messageList.getItems().isEmpty())
             messageList.scrollTo(messageList.getItems().size() - 1);
+        unread.remove(key);
+        chatList.refresh();
         input.requestFocus();
     }
 

@@ -3,6 +3,9 @@ package cep.app;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -164,14 +167,15 @@ public class MainApp extends Application {
         switch (text(e, "event")) {
             case "ready" -> {
                 chat.setName(text(e, "my_id"), "me");
-                status.setText("connected as " + text(e, "name") + " (" + text(e, "my_id") + ")");
+                chat.setReady(true);
+                showStatus("connected as " + text(e, "name") + " (" + text(e, "my_id") + ")", false);
             }
             case "peer_joined" -> chat.addPeer(text(e, "id"), text(e, "name"));
-            case "peer_left" -> chat.removePeer(text(e, "id"));
+            case "peer_left" -> chat.removePeer(text(e, "id"), text(e, "reason"));
             case "message" -> {
                 String from = text(e, "from");
                 String key = flag(e, "dm") ? from : ChatView.GROUP;
-                chat.addMessage(key, new Message("", chat.nameOf(from), text(e, "text")));
+                chat.addMessage(key, new Message("", chat.nameOf(from), text(e, "text"), clock(number(e, "time"))));
             }
             case "sent" -> chat.setStatus(text(e, "id"), "sent");
             case "delivered" -> chat.setStatus(text(e, "id"), "delivered");
@@ -183,11 +187,18 @@ public class MainApp extends Application {
                     chat.nameOf(text(e, "peer")) + " stopped, switching to another copy");
             case "download_done" -> files.setDone(text(e, "file_id"), flag(e, "verified"));
             case "error" -> {
-                // keep the first error visible when the engine then stops
-                if (text(e, "text").equals("engine stopped") && status.getText().startsWith("engine: "))
-                    status.setText(status.getText() + "  |  engine stopped");
-                else
-                    status.setText("engine: " + text(e, "text"));
+                String t = text(e, "text");
+                if (t.startsWith("message ") && t.endsWith(" did not reach everyone"))
+                    chat.setStatus(t.split(" ")[1], "failed");
+                if (t.equals("engine stopped")) {
+                    chat.setReady(false);
+                    // keep the first error visible when the engine then stops
+                    if (status.getText().startsWith("engine: ")) {
+                        showStatus(status.getText() + "  |  engine stopped", true);
+                        return;
+                    }
+                }
+                showStatus("engine: " + t, true);
             }
             default -> System.err.println("unknown event: " + e);
         }
@@ -197,7 +208,7 @@ public class MainApp extends Application {
 
     private void sendMessage(String key, String text) {
         String id = "m" + nextMessageId++;
-        chat.addMessage(key, new Message(id, "me", text));
+        chat.addMessage(key, new Message(id, "me", text, ChatView.timeNow()));
 
         JsonObject c = new JsonObject();
         if (key.equals(ChatView.GROUP)) {
@@ -233,6 +244,20 @@ public class MainApp extends Application {
         c.addProperty("file_id", fileId);
         c.addProperty("save_to", f.getAbsolutePath());
         engine.send(c);
+    }
+
+    // errors in red, everything else in the normal colour
+    private void showStatus(String text, boolean error) {
+        status.setText(text);
+        status.setStyle(error ? "-fx-text-fill: #c62828;" : "");
+    }
+
+    // unix seconds from the engine -> "14:05" on this computer
+    private static String clock(long unixSeconds) {
+        if (unixSeconds <= 0)
+            return ChatView.timeNow();
+        return Instant.ofEpochSecond(unixSeconds).atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("HH:mm"));
     }
 
     // ---- small helpers: a missing field gives "", 0 or false instead of a crash ----
