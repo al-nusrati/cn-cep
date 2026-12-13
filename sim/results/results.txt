@@ -1,0 +1,19 @@
+== 1000-peer numbers (N = 1000) ==
+heartbeats, everyone to everyone : 999,000 messages/s
+heartbeats, SWIM (1 ping + 1 ack): 2,000 messages/s
+member list sent to a newcomer   : 14 packets
+one group message to 999 peers   : 255,744 bytes, 20.5 ms at 100 Mbps
+storage, 4 MiB shared per peer   : 128 chunks = 8 MiB kept per peer
+
+== group message to 999 peers, resend on timeout, give up after 10 tries (20 runs each) ==
+loss   data packets   worst tries   wrongly dead   time to reach everyone
+  0%            999             1           0.00        0 ms + one trip
+  5%           1103             6           0.00     1000 ms + one trip
+ 10%           1234             7           0.00     1200 ms + one trip
+ 20%           1563            10           0.05     1800 ms + one trip
+ 30%           2038            10           0.75     1800 ms + one trip
+
+== SWIM: how fast a dead peer is noticed (500 runs) ==
+first ping reaches it after: average 1.58 s, worst 7 s (theory: 1 / (1 - 1/e) = 1.58 s)
+then 10 tries x 200 ms = 2.0 s with no ACK -> declared dead
+total: about 3.6 s on average
