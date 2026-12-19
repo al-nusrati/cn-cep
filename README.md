@@ -81,6 +81,8 @@ A serverless, WhatsApp-like group chat with direct messages, plus BitTorrent-lik
 ```
 cn-cep/
 ├── CMakeLists.txt            engine library, peer executable, 14 test programs
+├── setup.ps1                 one-time setup on a new Windows computer
+├── requirements.txt          Python packages for sim/
 ├── src/
 │   ├── main.cpp              command line (--name --port --join), runs the Engine
 │   ├── common/               bytes (big-endian writer/reader), crc32
@@ -104,6 +106,18 @@ cn-cep/
 
 ## Build and run
 
+### Quick setup on a new Windows computer
+
+After `git clone`, run once from the repo folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+```
+
+`setup.ps1` installs whatever is missing (MSYS2 with g++/CMake/Ninja, JDK 21, Maven 3.9.9, Python packages from `requirements.txt`), builds the engine, runs the 14 tests and compiles the app. Run it in an **administrator** PowerShell to also add the firewall rule needed for two computers. Use `-NoInstall` to only check and build. Afterwards open a new terminal so the PATH changes apply.
+
+The app's libraries (JavaFX 21.0.5, Gson 2.13.1) are pinned in `app/pom.xml`, and the engine needs no libraries (PicoSHA2 is in `third_party/`). On Windows `peer.exe` is linked statically, so it also runs on a computer without MSYS2.
+
 ### Prerequisites
 
 | Tool | Version used | Notes |
@@ -112,7 +126,7 @@ cn-cep/
 | CMake + Ninja | CMake ≥ 3.20 | |
 | JDK | 21 | for the app |
 | Maven | 3.9 | downloads JavaFX 21.0.5 and Gson 2.13.1 |
-| Python | 3.12 | only for `sim/`; `matplotlib` for `sim_1000.py` |
+| Python | 3.12 | only for `sim/`; `pip install -r requirements.txt` |
 | Wireshark | 4.x with Npcap loopback capture | only for the dissector |
 
 On Windows, install MSYS2 and then, in the *MSYS2 UCRT64* shell:

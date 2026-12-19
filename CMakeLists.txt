@@ -31,6 +31,10 @@ endif()
 
 add_executable(peer src/main.cpp)
 target_link_libraries(peer p2pcore)
+# MinGW: link the C++ runtime into peer.exe, so it runs on a computer without MSYS2
+if(MINGW)
+    target_link_options(peer PRIVATE -static)
+endif()
 
 add_executable(test_bytes tests/test_bytes.cpp)
 target_link_libraries(test_bytes p2pcore)

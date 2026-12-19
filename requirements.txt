@@ -1,0 +1,4 @@
+# Python packages for the tools in sim/ (install: python -m pip install -r requirements.txt)
+# loss_relay.py, test_loss_relay.py and send_test_packet.py use only the standard library.
+# sim_1000.py draws the charts:
+matplotlib>=3.8,<4
